@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How warm is the world?</title>
+<meta name="description" content="A simple, regularly updated tracker of global temperature using official datasets.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 1'%3E%3Crect width='1' height='1' fill='%232171b5'/%3E%3Crect x='1' width='1' height='1' fill='%23fde0c5'/%3E%3Crect x='2' width='1' height='1' fill='%23fb6a4a'/%3E%3Crect x='3' width='1' height='1' fill='%23a50f15'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#132238; --muted:#5b6778; --line:#e6e9ee; --card:#f6f8fa; --bg:#ffffff;
+    --hot:#c62f2f; --warm:#ef8a47; --cool:#3f7fbf; --accent:#c62f2f;
+    --radius:18px;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Figtree,system-ui,sans-serif;font-size:17px;line-height:1.5}
+  a{color:inherit}
+  .stripes{display:flex;height:14px;width:100%}
+  .stripes span{flex:1}
+  .wrap{max-width:980px;margin:0 auto;padding:0 22px}
+  header.top{display:flex;justify-content:space-between;align-items:center;padding:18px 0 0;font-size:14px;color:var(--muted)}
+  header.top b{color:var(--ink);font-weight:700;letter-spacing:.02em}
+  .live{display:inline-flex;align-items:center;gap:7px}
+  .live i{width:8px;height:8px;border-radius:50%;background:#2fa36b;box-shadow:0 0 0 0 rgba(47,163,107,.5);animation:pulse 2.4s infinite}
+  @keyframes pulse{70%{box-shadow:0 0 0 8px rgba(47,163,107,0)}100%{box-shadow:0 0 0 0 rgba(47,163,107,0)}}
+
+  .hero{padding:56px 0 30px;text-align:center}
+  .kicker{text-transform:uppercase;letter-spacing:.14em;font-size:13px;font-weight:600;color:var(--muted)}
+  .big{font-family:"DM Serif Display",Georgia,serif;font-size:clamp(84px,17vw,168px);line-height:1;margin:14px 0 6px;color:var(--hot)}
+  .big small{font-size:.42em;vertical-align:.95em;margin-left:2px}
+  .lede{font-size:clamp(19px,2.6vw,23px);max-width:620px;margin:0 auto;color:var(--ink)}
+  .sub{color:var(--muted);margin-top:10px;font-size:15px}
+
+  .gauge{margin:40px auto 10px;max-width:760px}
+  .track{position:relative;height:16px;border-radius:10px;background:linear-gradient(90deg,#d7e6f4 0%,#fbe3c9 50%,#f6b48e 70%,#e66a5a 85%,#b3202a 100%)}
+  .tick{position:absolute;top:-8px;bottom:-8px;width:2px;background:var(--ink)}
+  .tick span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:700;white-space:nowrap}
+  .pin{position:absolute;top:50%;width:22px;height:22px;margin-left:-11px;margin-top:-11px;border-radius:50%;border:4px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:left 1.4s cubic-bezier(.2,.8,.2,1)}
+  .pin.now{background:var(--hot);z-index:2} .pin.trend{background:#fff;border:4px solid var(--ink);width:32px;height:32px;margin-left:-16px;margin-top:-16px;box-shadow:none}
+  .scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:8px}
+  .legend{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;margin-top:16px;font-size:14px;color:var(--muted)}
+  .legend b{color:var(--ink)}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+
+  section{padding:46px 0}
+  h2{font-family:"DM Serif Display",Georgia,serif;font-weight:400;font-size:clamp(28px,4vw,36px);margin:0 0 6px}
+  .note{color:var(--muted);margin:0 0 22px;max-width:680px}
+
+  .summary{background:var(--card);border-radius:var(--radius);padding:26px 28px;font-size:clamp(18px,2.3vw,21px);border-left:6px solid var(--hot)}
+  .pill{display:inline-block;margin-top:14px;padding:5px 12px;border-radius:99px;font-size:14px;font-weight:600;background:#fff;border:1px solid var(--line)}
+
+  .chartbox{position:relative}
+  svg text{font-family:Figtree,system-ui,sans-serif}
+  .tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;padding:7px 11px;border-radius:9px;font-size:14px;transform:translate(-50%,-110%);opacity:0;transition:opacity .15s;white-space:nowrap}
+  .toggle{display:inline-flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;color:var(--muted);cursor:pointer;user-select:none}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+  .card{background:var(--card);border-radius:var(--radius);padding:22px}
+  .card .lab{font-size:14px;color:var(--muted);font-weight:600}
+  .card .val{font-family:"DM Serif Display",Georgia,serif;font-size:40px;line-height:1.1;margin:8px 0 4px}
+  .card .val small{font-size:.5em}
+  .card p{margin:0;font-size:14px;color:var(--muted)}
+
+  .born{background:var(--ink);color:#fff;border-radius:var(--radius);padding:32px 30px}
+  .born h2{color:#fff}
+  .born label{font-size:16px}
+  .born input{font:inherit;font-size:22px;width:120px;padding:8px 12px;border-radius:10px;border:0;margin-left:10px;color:var(--ink)}
+  .born .out{margin-top:18px;font-size:clamp(18px,2.4vw,22px);min-height:2.5em}
+  .born .out b{color:#ffb38a}
+
+  footer{border-top:1px solid var(--line);margin-top:30px;padding:28px 0 50px;font-size:14px;color:var(--muted)}
+  footer ul{padding-left:18px;margin:8px 0 14px}
+  .fade{opacity:0;transform:translateY(12px);transition:all .7s ease}
+  .fade.in{opacity:1;transform:none}
+  @media (max-width:560px){ section{padding:34px 0} .hero{padding-top:38px} .summary{padding:20px} }
+</style>
+</head>
+<body>
+<div class="stripes" id="topStripes" aria-hidden="true"></div>
+<div class="wrap">
+  <header class="top">
+    <b>Global Temperature Tracker</b>
+    <span class="live"><i></i><span id="updated">Loading…</span></span>
+  </header>
+
+  <div class="hero">
+    <div class="kicker">The world right now</div>
+    <div class="big" id="bigNum">+–<small>°C</small></div>
+    <p class="lede">warmer than before industrialisation, averaged over the last 12 months.</p>
+    <p class="sub" id="heroSub"></p>
+
+    <div class="gauge" aria-label="Progress towards the Paris limits">
+      <div class="track" id="track">
+        <div class="tick" style="left:75%"><span>1.5°C</span></div>
+        <div class="tick" style="left:100%"><span>2°C</span></div>
+        <div class="pin trend" id="pinTrend" style="left:0"></div>
+        <div class="pin now" id="pinNow" style="left:0"></div>
+      </div>
+      <div class="scale"><span>0°C (1850–1900)</span><span>1°C</span><span>2°C</span></div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--hot)"></span>Last 12 months: <b id="legNow"></b></span>
+        <span><span class="dot" style="background:#fff;border:3px solid var(--ink)"></span>Long-term warming: <b id="legTrend"></b></span>
+      </div>
+    </div>
+  </div>
+
+  <section class="fade">
+    <h2>This month in a sentence</h2>
+    <div class="summary"><span id="summary"></span><br><span class="pill" id="enso" hidden></span></div>
+  </section>
+
+  <section class="fade">
+    <h2>Every year since 1850</h2>
+    <p class="note">Each bar is one year. Blue years were cooler than the 1850–1900 average, red years warmer. Tap or hover over a bar to see its value.</p>
+    <div class="chartbox" id="chartbox"><svg id="chart" width="100%" role="img" aria-label="Annual global temperature since 1850"></svg><div class="tip" id="tip"></div></div>
+    <label class="toggle"><input type="checkbox" id="cmp"> Show how the separate datasets compare</label>
+  </section>
+
+  <section class="fade">
+    <h2>Four numbers worth knowing</h2>
+    <p class="note">The Paris 1.5°C limit is about the long-term average over about 20 years, not a single hot year.</p>
+    <div class="cards">
+      <div class="card"><div class="lab">Speed of warming</div><div class="val" id="cRate"></div><p>per decade over the last 30 years</p></div>
+      <div class="card"><div class="lab">Long-term 1.5°C reached</div><div class="val" id="c15"></div><p>if warming continues at this rate</p></div>
+      <div class="card"><div class="lab">Warmest year on record</div><div class="val" id="cWarm"></div><p id="cWarmP"></p></div>
+      <div class="card"><div class="lab">Carbon dioxide</div><div class="val" id="cCO2"></div><p id="cCO2P"></p></div>
+    </div>
+  </section>
+
+  <section class="fade">
+    <div class="born">
+      <h2>How much has it warmed in your lifetime?</h2>
+      <label>Year you were born <input type="number" id="birth" min="1850" max="2026" placeholder="2009" inputmode="numeric"></label>
+      <div class="out" id="bornOut">Type a year to find out.</div>
+    </div>
+  </section>
+
+  <footer>
+    <b>Where the numbers come from</b>
+    <ul id="sources"></ul>
+    All figures are shown against the 1850–1900 average (pre-industrial). Datasets that start after 1850 are matched to the others over 1991–2020, the same method used by the World Meteorological Organization. The headline figure is the average of every dataset available for each month. Data is checked automatically every day; the main datasets are published monthly.
+  </footer>
+</div>
+
+<script>
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const $=id=>document.getElementById(id);
+const fmt=(v,d=2)=>(v>=0?"+":"−")+Math.abs(v).toFixed(d);
+
+// Diverging colour scale for stripes and bars (blue → red)
+const STOPS=[[-0.6,"#08306b"],[-0.3,"#2171b5"],[0,"#9ecae1"],[0.3,"#fde0c5"],[0.6,"#fcae91"],[0.9,"#fb6a4a"],[1.2,"#de2d26"],[1.5,"#a50f15"],[1.8,"#67000d"]];
+function hex(h){return [1,3,5].map(i=>parseInt(h.slice(i,i+2),16))}
+function colour(v){
+  if(v<=STOPS[0][0])return STOPS[0][1];
+  for(let i=1;i<STOPS.length;i++){
+    if(v<=STOPS[i][0]){const [a,ca]=STOPS[i-1],[b,cb]=STOPS[i];const t=(v-a)/(b-a);
+      const x=hex(ca),y=hex(cb);return `rgb(${x.map((c,j)=>Math.round(c+(y[j]-c)*t)).join(",")})`;}
+  }
+  return STOPS[STOPS.length-1][1];
+}
+
+function monthLabel(k){const [y,m]=k.split("-");return `${MONTHS[+m-1]} ${y}`}
+function ordinal(n){const s=["th","st","nd","rd"],v=n%100;return n+(s[(v-20)%10]||s[v]||s[0])}
+
+fetch("data/data.json",{cache:"no-store"}).then(r=>r.json()).then(render).catch(e=>{
+  $("updated").textContent="Data could not be loaded";console.error(e);
+});
+
+function render(d){
+  // header + stripes
+  const gen=new Date(d.generated.replace("Z",":00Z"));
+  $("updated").textContent="Updated "+gen.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+  $("topStripes").innerHTML=d.annual.map(([y,v])=>`<span style="background:${colour(v)}" title="${y}"></span>`).join("");
+
+  // hero
+  $("bigNum").innerHTML=`${fmt(d.last12_avg)}<small>°C</small>`;
+  let sub=`${monthLabel(d.latest_month)} on its own was ${fmt(d.latest_month_anomaly)}°C, the ${d.latest_month_rank===1?"warmest":ordinal(d.latest_month_rank)+" warmest"} ${MONTHS[+d.latest_month.slice(5)-1]} on record.`;
+  if(d.era5_daily){sub+=` Latest daily reading (${new Date(d.era5_daily.date).toLocaleDateString("en-GB",{day:"numeric",month:"short"})}): ${fmt(d.era5_daily.anomaly_pi)}°C.`}
+  $("heroSub").textContent=sub;
+  $("legNow").textContent=fmt(d.last12_avg)+"°C";
+  $("legTrend").textContent=fmt(d.long_term_now)+"°C";
+  const pos=v=>Math.max(0,Math.min(100,v/2*100))+"%";
+  requestAnimationFrame(()=>setTimeout(()=>{$("pinNow").style.left=pos(d.last12_avg);$("pinTrend").style.left=pos(d.long_term_now);},150));
+
+  // summary + ENSO
+  $("summary").textContent=d.summary.replace(/\.\s[^.]*(El Niño|La Niña|neutral state)[^.]*\.$/,".");
+  if(d.enso){const e=$("enso");e.hidden=false;
+    const icon=d.enso.state==="El Niño"?"🔥":d.enso.state==="La Niña"?"❄️":"⚖️";
+    e.textContent=`${icon} Pacific: ${d.enso.state} (${d.enso.oni>0?"+":""}${d.enso.oni.toFixed(1)})`;
+    e.title="El Niño warms the whole planet for a year or so; La Niña cools it slightly.";}
+
+  // cards
+  $("cRate").innerHTML=`${fmt(d.trend_per_decade)}<small>°C</small>`;
+  $("c15").textContent=d.year_reach_1_5?("~"+d.year_reach_1_5):"—";
+  const [wy,wv]=d.warmest_years[0];
+  $("cWarm").textContent=wy;
+  $("cWarmP").textContent=`${fmt(wv)}°C. Next: ${d.warmest_years.slice(1,3).map(x=>x[0]).join(" and ")}`;
+  if(d.co2){$("cCO2").innerHTML=`${Math.round(d.co2.ppm)}<small> ppm</small>`;
+    $("cCO2P").textContent=`${monthLabel(d.co2.month)}. Before industry: about ${d.co2.preindustrial} ppm${d.co2.change_1y?`. Up ${d.co2.change_1y} in a year`:""}.`;}
+
+  drawChart(d);
+  $("cmp").addEventListener("change",()=>drawChart(d));
+  addEventListener("resize",()=>drawChart(d));
+
+  // lifetime
+  const annual=Object.fromEntries(d.annual);
+  const yrs=d.annual.map(a=>a[0]);const first=yrs[0],last=yrs[yrs.length-1];
+  const avg5=y=>{const v=[];for(let i=y-2;i<=y+2;i++)if(annual[i]!==undefined)v.push(annual[i]);return v.reduce((a,b)=>a+b,0)/v.length};
+  $("birth").addEventListener("input",e=>{
+    const y=+e.target.value;
+    if(!y||y<first||y>last+1){$("bornOut").textContent=y>last+1?"That's in the future!":"Type a year to find out.";return;}
+    const then=avg5(Math.min(y,last)),now=d.last12_avg,diff=now-then;
+    $("bornOut").innerHTML=`When you were born, the world was about <b>${fmt(then)}°C</b> above pre-industrial. Now it's <b>${fmt(now)}°C</b>.<br>That's <b>${diff.toFixed(2)}°C</b> of warming in your lifetime${y>1975?`, about ${Math.round(diff/now*100)}% of all the warming so far`:""}.`;
+  });
+
+  // sources
+  $("sources").innerHTML=Object.entries(d.sources).map(([n,s])=>`<li><a href="${s.url}">${n}</a> (${s.org}), data to ${monthLabel(s.latest)}</li>`).join("")
+    +(d.era5_daily?`<li><a href="${d.era5_daily.url}">ERA5 Climate Pulse</a> (Copernicus / ECMWF), daily, preliminary</li>`:"")
+    +(d.co2?`<li><a href="${d.co2.url}">Mauna Loa CO₂</a> (NOAA GML / Scripps)</li>`:"")
+    +(d.enso?`<li><a href="${d.enso.url}">Oceanic Niño Index</a> (NOAA CPC)</li>`:"");
+
+  // fade-in on scroll
+  const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){x.target.classList.add("in");io.unobserve(x.target)}}),{threshold:.12});
+  document.querySelectorAll(".fade").forEach(el=>io.observe(el));
+}
+
+function drawChart(d){
+  const svg=$("chart"),box=$("chartbox"),tip=$("tip");
+  const W=box.clientWidth,H=Math.max(260,Math.min(400,W*0.5));
+  const m={t:18,r:12,b:30,l:44},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);svg.setAttribute("height",H);
+  const data=d.annual,y0=data[0][0],y1=data[data.length-1][0];
+  const vmin=-0.6,vmax=Math.max(1.8,Math.max(...data.map(a=>a[1]))+0.1);
+  const x=y=>m.l+(y-y0)/(y1-y0+1)*iw, bw=iw/(y1-y0+1);
+  const y=v=>m.t+(vmax-v)/(vmax-vmin)*ih;
+  let s="";
+  for(let g=-0.5;g<=vmax;g+=0.5){
+    s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(g)}" y2="${y(g)}" stroke="${g===0?"#9aa3af":"#eceff3"}" />`;
+    s+=`<text x="${m.l-8}" y="${y(g)+4}" text-anchor="end" font-size="12" fill="#5b6778">${g>0?"+":""}${g.toFixed(1)}</text>`;
+  }
+  for(let yr=Math.ceil(y0/25)*25;yr<=y1;yr+=25)s+=`<text x="${x(yr)+bw/2}" y="${H-8}" text-anchor="middle" font-size="12" fill="#5b6778">${yr}</text>`;
+  s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(1.5)}" y2="${y(1.5)}" stroke="#c62f2f" stroke-dasharray="5 5" stroke-width="1.5"/>`;
+  s+=`<text x="${m.l+6}" y="${y(1.5)-6}" font-size="12" font-weight="700" fill="#c62f2f">Paris limit 1.5°C</text>`;
+  const cmp=$("cmp").checked;
+  data.forEach(([yr,v])=>{
+    const top=v>=0?y(v):y(0),h=Math.abs(y(v)-y(0));
+    s+=`<rect x="${x(yr)+0.5}" y="${top}" width="${Math.max(1,bw-1)}" height="${Math.max(1,h)}" rx="${bw>5?1.5:0}" fill="${colour(v)}" opacity="${cmp?0.35:1}" data-y="${yr}" data-v="${v}"/>`;
+  });
+  if(cmp){
+    const cols=["#132238","#2a9d8f","#e9a23b","#7b5ea7","#c62f2f"];let i=0,leg="";
+    for(const [n,arr] of Object.entries(d.annual_by_dataset)){
+      const c=cols[i%cols.length];
+      s+=`<polyline fill="none" stroke="${c}" stroke-width="1.6" points="${arr.map(([yr,v])=>`${x(yr)+bw/2},${y(v)}`).join(" ")}"/>`;
+      leg+=`<g transform="translate(${m.l+10+i*Math.min(150,iw/4)},${m.t+8})"><rect width="12" height="3" y="-4" fill="${c}"/><text x="17" font-size="12" fill="#132238">${n}</text></g>`;i++;
+    }
+    s+=leg;
+  }
+  // invisible hit area for whole column
+  data.forEach(([yr,v])=>{s+=`<rect class="hit" x="${x(yr)}" y="${m.t}" width="${bw}" height="${ih}" fill="transparent" data-y="${yr}" data-v="${v}"/>`});
+  svg.innerHTML=s;
+  svg.querySelectorAll(".hit").forEach(r=>{
+    const show=()=>{const yr=+r.dataset.y,v=+r.dataset.v;tip.innerHTML=`<b>${yr}</b> ${fmt(v)}°C`;tip.style.left=(x(yr)+bw/2)+"px";tip.style.top=y(Math.max(v,0))+"px";tip.style.opacity=1};
+    r.addEventListener("mouseenter",show);r.addEventListener("touchstart",show,{passive:true});
+    r.addEventListener("mouseleave",()=>tip.style.opacity=0);
+  });
+}
+</script>
+</body>
+</html>
